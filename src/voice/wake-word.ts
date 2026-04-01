@@ -67,33 +67,42 @@ export async function* listenForWakeWord(): AsyncGenerator<void> {
     throw error
   })
 
-  const lines = lineReader(child.stdout!)
-
-  // Wait for READY signal
+  // Single loop — breaking from a for-await closes the generator, so we use
+  // a state flag instead of two separate loops.
   let ready = false
-  for await (const line of lines) {
-    if (line.trim() === 'READY') {
-      ready = true
-      logger.info('Wake word listener ready — say "Hey Jarvis"')
-      break
-    }
-  }
+  let timedOut = false
 
-  if (!ready) {
+  const readyTimer = setTimeout(() => {
+    timedOut = true
     child.kill()
-    throw new Error(`Wake word listener failed to start.\n${stderr.trim()}`)
-  }
+  }, 10_000)
 
-  // Yield on each detection
   try {
-    for await (const line of lines) {
-      if (line.trim() === 'DETECTED') {
+    for await (const line of lineReader(child.stdout!)) {
+      const trimmed = line.trim()
+
+      if (!ready) {
+        if (trimmed === 'READY') {
+          clearTimeout(readyTimer)
+          ready = true
+          logger.info('Wake word listener ready — say "Hey Jarvis"')
+        }
+        continue
+      }
+
+      if (trimmed === 'DETECTED') {
         logger.info('Wake word detected!')
         yield
       }
     }
   } finally {
+    clearTimeout(readyTimer)
     child.kill('SIGTERM')
+  }
+
+  if (!ready) {
+    const reason = timedOut ? 'timed out waiting for READY' : stderr.trim()
+    throw new Error(`Wake word listener failed to start.\n${reason}`)
   }
 
   const detail = [exitInfo, stderr.trim()].filter(Boolean).join('\n')

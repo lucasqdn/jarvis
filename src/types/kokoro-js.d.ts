@@ -1,6 +1,9 @@
 declare module 'kokoro-js' {
-  export class Kokoro {
-    constructor(model: string)
+  export class KokoroTTS {
+    static from_pretrained(
+      model: string,
+      options?: { dtype?: string },
+    ): Promise<KokoroTTS>
     generate(
       text: string,
       options?: { voice?: string },

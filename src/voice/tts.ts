@@ -19,9 +19,9 @@ async function getKokoro(): Promise<KokoroInstance> {
   logger.info('Loading Kokoro TTS model (first run may download ~350MB)...')
   try {
     // Dynamic import so tests can mock it
-    const { Kokoro } = await import('kokoro-js')
+    const { KokoroTTS } = await import('kokoro-js')
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    kokoroInstance = new (Kokoro as any)('kokoro-v1.0-quant.onnx') as KokoroInstance
+    kokoroInstance = await (KokoroTTS as any).from_pretrained('onnx-community/Kokoro-82M-v1.0', { dtype: 'q8' }) as KokoroInstance
     logger.info('Kokoro TTS ready')
     return kokoroInstance
   } catch (error) {

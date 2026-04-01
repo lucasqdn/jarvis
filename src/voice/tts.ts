@@ -35,30 +35,41 @@ async function getKokoro(): Promise<KokoroInstance> {
 
 /**
  * Convert text to speech and play it via afplay (macOS).
+ * Falls back to macOS `say` command if kokoro-js is unavailable.
  */
 export async function speak(text: string, voice = 'af_heart'): Promise<void> {
   if (!text.trim()) return
 
-  const kokoro = await getKokoro()
-  const result = await kokoro.generate(text, { voice })
-
-  // Write Float32Array audio to a WAV file
-  const wavPath = join(tmpdir(), `jarvis-tts-${Date.now()}.wav`)
-  await writeWav(wavPath, result.audio, result.sampleRate)
-
+  // Try kokoro-js first; fall back to macOS say
+  let kokoro: KokoroInstance | null = null
   try {
-    await execFileAsync('afplay', [wavPath])
-  } catch {
-    // Try sox as fallback
-    try {
-      await execFileAsync('sox', [wavPath, '-d'])
-    } catch (fallbackError) {
-      const msg = fallbackError instanceof Error ? fallbackError.message : String(fallbackError)
-      logger.warn({ msg }, 'Could not play audio — afplay and sox both failed')
-    }
+    kokoro = await getKokoro()
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    logger.warn({ msg }, 'Kokoro unavailable, falling back to macOS say')
   }
 
-  await unlink(wavPath).catch(() => {})
+  if (kokoro) {
+    const result = await kokoro.generate(text, { voice })
+    const wavPath = join(tmpdir(), `jarvis-tts-${Date.now()}.wav`)
+    await writeWav(wavPath, result.audio, result.sampleRate)
+    try {
+      await execFileAsync('afplay', [wavPath])
+    } catch {
+      try {
+        await execFileAsync('sox', [wavPath, '-d'])
+      } catch (fallbackError) {
+        const msg = fallbackError instanceof Error ? fallbackError.message : String(fallbackError)
+        logger.warn({ msg }, 'Could not play audio — afplay and sox both failed')
+      }
+    }
+    await unlink(wavPath).catch(() => {})
+  } else {
+    // macOS built-in TTS — no install required
+    await execFileAsync('say', [text]).catch((err) => {
+      logger.warn({ err: err.message }, 'say command failed')
+    })
+  }
 }
 
 /**

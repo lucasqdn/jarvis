@@ -1,0 +1,99 @@
+import { Box, Text, useApp } from 'ink'
+import React, { useEffect } from 'react'
+import { daemonLoop } from '../voice/daemon.js'
+import { ConversationPanel } from './ConversationPanel.js'
+import { MemoryPanel } from './MemoryPanel.js'
+import { StatusBar } from './StatusBar.js'
+import { ToolActivityPanel } from './ToolActivityPanel.js'
+import { useJarvisState } from './useJarvisState.js'
+
+type Props = {
+  model: string
+  ollamaOk: boolean
+}
+
+export function Dashboard({ model, ollamaOk }: Props) {
+  const { exit } = useApp()
+  const state = useJarvisState()
+
+  useEffect(() => {
+    // Start the voice daemon loop in the background
+    daemonLoop(state.handlers).catch(() => {
+      exit()
+    })
+
+    // Graceful shutdown on Ctrl+C is handled by ink's useApp exit
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <Box flexDirection="column" height="100%">
+      {/* Header */}
+      <Box borderStyle="double" justifyContent="center" paddingX={2}>
+        <Text bold color="cyan">
+          {'  ░░░  J A R V I S  ░░░  '}
+        </Text>
+      </Box>
+
+      {/* Main panels row */}
+      <Box flexDirection="row" flexGrow={1}>
+        {/* Left column */}
+        <Box flexDirection="column" flexGrow={1} width="50%">
+          <ConversationPanel
+            messages={state.messages}
+            streamingText={state.streamingText}
+          />
+          <MemoryPanel focusContext={state.streamingText || undefined} />
+        </Box>
+
+        {/* Right column */}
+        <Box flexDirection="column" flexGrow={1} width="50%">
+          <ToolActivityPanel toolCalls={state.toolCalls} />
+          <Box
+            borderStyle="single"
+            flexDirection="column"
+            flexGrow={1}
+            paddingX={1}
+          >
+            <Text bold dimColor>
+              SYSTEM
+            </Text>
+            <Box flexDirection="column" marginTop={1} gap={1}>
+              <Box>
+                <Text dimColor>Provider  </Text>
+                <Text color={ollamaOk ? 'green' : 'yellow'}>
+                  {ollamaOk ? '● Ollama (local)' : '● Anthropic (cloud)'}
+                </Text>
+              </Box>
+              <Box>
+                <Text dimColor>Model     </Text>
+                <Text>{model}</Text>
+              </Box>
+              <Box>
+                <Text dimColor>Wake word </Text>
+                <Text color="cyan">hey jarvis</Text>
+              </Box>
+              <Box marginTop={1}>
+                <Text dimColor>Press </Text>
+                <Text>q</Text>
+                <Text dimColor> or </Text>
+                <Text>Ctrl+C</Text>
+                <Text dimColor> to quit</Text>
+              </Box>
+            </Box>
+          </Box>
+        </Box>
+      </Box>
+
+      {/* Status bar */}
+      <StatusBar
+        model={model}
+        mode={state.mode}
+        startTime={state.startTime}
+        ollamaOk={ollamaOk}
+        whisperOk={true}
+        kokoroOk={true}
+        wakeWordOk={true}
+      />
+    </Box>
+  )
+}

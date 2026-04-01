@@ -1,44 +1,52 @@
+import { render } from 'ink'
+import React from 'react'
 import { query } from './agent-loop.js'
 import { getProvider, validateProvider } from './config.js'
 import { loadMemory } from './memory.js'
 import { tools } from './tools/index.js'
 import type { Message } from './types.js'
+import { Dashboard } from './ui/Dashboard.js'
 import { logger } from './utils/logger.js'
 
-function parseArgs(argv: string[]): { text: string | null } {
-  const textIndex = argv.indexOf('--text')
-  if (textIndex !== -1 && argv[textIndex + 1]) {
-    return { text: argv[textIndex + 1]! }
-  }
-  return { text: null }
+type Args = {
+  text: string | null
+  voice: boolean
 }
 
-async function main(): Promise<void> {
-  const args = parseArgs(process.argv.slice(2))
+function parseArgs(argv: string[]): Args {
+  const textIndex = argv.indexOf('--text')
+  const text = textIndex !== -1 && argv[textIndex + 1] ? argv[textIndex + 1]! : null
+  const voice = argv.includes('--voice')
+  return { text, voice }
+}
 
-  if (!args.text) {
-    process.stderr.write(
-      'Usage: node dist/index.js --text "<your message>"\n' +
-        '\nExample: node dist/index.js --text "open safari"\n',
-    )
-    process.exit(1)
-  }
-
-  // Validate provider connectivity (warn only, don't crash)
+async function runVoiceDashboard(): Promise<void> {
   const provider = getProvider()
   await validateProvider(provider)
 
-  // Load memory as system prompt prefix
+  const ollamaOk = provider.type === 'ollama'
+
+  const { waitUntilExit } = render(
+    React.createElement(Dashboard, { model: provider.model, ollamaOk }),
+  )
+
+  await waitUntilExit()
+}
+
+async function runTextMode(text: string): Promise<void> {
+  const provider = getProvider()
+  await validateProvider(provider)
+
   const memory = await loadMemory()
   const systemPrompt = [
-    'You are Jarvis, a helpful AI assistant running locally on the user\'s machine.',
+    "You are Jarvis, a helpful AI assistant running locally on the user's machine.",
     'You can call tools to take actions. Be concise and direct.',
     memory ? `\n## User Context\n\n${memory}` : '',
   ]
     .filter(Boolean)
     .join('\n')
 
-  const messages: Message[] = [{ type: 'user', content: args.text }]
+  const messages: Message[] = [{ type: 'user', content: text }]
 
   logger.info({ model: provider.model }, 'Starting Jarvis')
   process.stdout.write('\nJarvis: ')
@@ -80,6 +88,27 @@ async function main(): Promise<void> {
         break
     }
   }
+}
+
+async function main(): Promise<void> {
+  const args = parseArgs(process.argv.slice(2))
+
+  if (args.voice) {
+    await runVoiceDashboard()
+    return
+  }
+
+  if (!args.text) {
+    process.stderr.write(
+      'Usage:\n' +
+        '  node dist/index.js --text "<your message>"   # text mode\n' +
+        '  node dist/index.js --voice                   # voice dashboard\n' +
+        '\nExample: node dist/index.js --text "open safari"\n',
+    )
+    process.exit(1)
+  }
+
+  await runTextMode(args.text)
 }
 
 // Graceful shutdown

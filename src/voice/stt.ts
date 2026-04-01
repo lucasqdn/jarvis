@@ -18,7 +18,7 @@ export async function transcribe(audioPath: string): Promise<string> {
   const outputBase = audioPath.replace(/\.wav$/, '')
 
   try {
-    await execFileAsync('whisper-cpp', [
+    await execFileAsync('whisper-cli', [
       '-m', DEFAULT_MODEL,
       '-f', audioPath,
       '--output-txt',
@@ -38,7 +38,7 @@ export async function transcribe(audioPath: string): Promise<string> {
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
 
-    if (msg.includes('ENOENT') && msg.includes('whisper-cpp')) {
+    if (msg.includes('ENOENT') && msg.includes('whisper-cli')) {
       throw new Error('whisper-cpp not installed. Install with: brew install whisper-cpp')
     }
     if (msg.includes('No such file') && msg.includes(DEFAULT_MODEL)) {

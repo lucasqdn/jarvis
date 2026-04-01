@@ -105,3 +105,13 @@ export type OllamaProvider = {
 }
 
 export type Provider = AnthropicProvider | OllamaProvider
+
+// --- Daemon state (for TUI) ---
+
+export type DaemonMode = 'idle' | 'listening' | 'thinking' | 'speaking'
+
+export type DaemonState = {
+  mode: DaemonMode
+  transcript: string
+  partialResponse: string
+}

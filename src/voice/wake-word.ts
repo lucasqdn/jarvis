@@ -54,6 +54,12 @@ export async function* listenForWakeWord(): AsyncGenerator<void> {
     stderr += chunk.toString()
   })
 
+  let exitInfo = ''
+  child.on('close', (code, signal) => {
+    exitInfo = `exit code=${code} signal=${signal}`
+    logger.warn({ code, signal, stderr: stderr.trim() }, 'Wake word process closed')
+  })
+
   child.on('error', (error) => {
     if (error.message.includes('ENOENT')) {
       throw new Error('python3 not found. Install Python 3 and run: pip3 install openwakeword pyaudio')
@@ -90,10 +96,8 @@ export async function* listenForWakeWord(): AsyncGenerator<void> {
     child.kill('SIGTERM')
   }
 
-  if (stderr.trim()) {
-    throw new Error(`Wake word process exited unexpectedly:\n${stderr.trim()}`)
-  }
-  throw new Error('Wake word process exited unexpectedly')
+  const detail = [exitInfo, stderr.trim()].filter(Boolean).join('\n')
+  throw new Error(`Wake word process exited unexpectedly${detail ? ':\n' + detail : ''}`)
 }
 
 async function* lineReader(

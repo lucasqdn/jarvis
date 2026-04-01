@@ -20,15 +20,22 @@ export function Dashboard({ model, ollamaOk }: Props) {
     let cancelled = false
 
     async function run() {
-      while (!cancelled) {
+      let retries = 0
+      while (!cancelled && retries < 5) {
         try {
           await daemonLoop(state.handlers)
+          retries = 0 // reset on clean completion
         } catch (err: unknown) {
           if (cancelled) break
+          retries++
           const msg = err instanceof Error ? err.message : String(err)
-          state.handlers.onError?.(new Error(msg))
-          // Wait 3s before restarting so we don't tight-loop on a hard failure
-          await new Promise((r) => setTimeout(r, 3000))
+          const display = retries >= 5
+            ? `${msg}\n\nToo many failures — restart Jarvis to retry.`
+            : msg
+          state.handlers.onError?.(new Error(display))
+          if (retries < 5) {
+            await new Promise((r) => setTimeout(r, 3000))
+          }
         }
       }
     }

@@ -17,12 +17,24 @@ export function Dashboard({ model, ollamaOk }: Props) {
   const state = useJarvisState()
 
   useEffect(() => {
-    // Start the voice daemon loop in the background.
-    // On error, stay open — the error is shown in the SYSTEM panel.
-    daemonLoop(state.handlers).catch((err: unknown) => {
-      const msg = err instanceof Error ? err.message : String(err)
-      state.handlers.onError?.(new Error(msg))
-    })
+    let cancelled = false
+
+    async function run() {
+      while (!cancelled) {
+        try {
+          await daemonLoop(state.handlers)
+        } catch (err: unknown) {
+          if (cancelled) break
+          const msg = err instanceof Error ? err.message : String(err)
+          state.handlers.onError?.(new Error(msg))
+          // Wait 3s before restarting so we don't tight-loop on a hard failure
+          await new Promise((r) => setTimeout(r, 3000))
+        }
+      }
+    }
+
+    void run()
+    return () => { cancelled = true }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

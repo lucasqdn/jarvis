@@ -3,32 +3,41 @@ import { logger } from '../utils/logger.js'
 
 const WAKE_WORD_SCRIPT = `
 import sys
-import openwakeword
-from openwakeword.model import Model
+import traceback
 
-model = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
+try:
+    import pyaudio
+    import numpy as np
+    from openwakeword.model import Model
 
-import pyaudio
-import numpy as np
+    model = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
 
-FORMAT = pyaudio.paInt16
-CHANNELS = 1
-RATE = 16000
-CHUNK = 1280
+    FORMAT = pyaudio.paInt16
+    CHANNELS = 1
+    RATE = 16000
+    CHUNK = 1280
 
-p = pyaudio.PyAudio()
-stream = p.open(format=FORMAT, channels=CHANNELS, rate=RATE, input=True, frames_per_buffer=CHUNK)
+    p = pyaudio.PyAudio()
+    stream = p.open(format=FORMAT, channels=CHANNELS, rate=RATE, input=True, frames_per_buffer=CHUNK)
 
-sys.stdout.write("READY\\n")
-sys.stdout.flush()
+    sys.stdout.write("READY\\n")
+    sys.stdout.flush()
 
-while True:
-    audio = np.frombuffer(stream.read(CHUNK), dtype=np.int16)
-    prediction = model.predict(audio)
-    for key, val in prediction.items():
-        if val > 0.5:
-            sys.stdout.write("DETECTED\\n")
-            sys.stdout.flush()
+    while True:
+        try:
+            audio = np.frombuffer(stream.read(CHUNK, exception_on_overflow=False), dtype=np.int16)
+            prediction = model.predict(audio)
+            for key, val in prediction.items():
+                if val > 0.5:
+                    sys.stdout.write("DETECTED\\n")
+                    sys.stdout.flush()
+        except Exception as e:
+            sys.stderr.write("Loop error: " + str(e) + "\\n")
+            sys.stderr.flush()
+except Exception as e:
+    sys.stderr.write("Fatal: " + traceback.format_exc() + "\\n")
+    sys.stderr.flush()
+    sys.exit(1)
 `
 
 /**
@@ -66,7 +75,7 @@ export async function* listenForWakeWord(): AsyncGenerator<void> {
 
   if (!ready) {
     child.kill()
-    throw new Error(`Wake word listener failed to start.\n${stderr}`)
+    throw new Error(`Wake word listener failed to start.\n${stderr.trim()}`)
   }
 
   // Yield on each detection
@@ -80,6 +89,11 @@ export async function* listenForWakeWord(): AsyncGenerator<void> {
   } finally {
     child.kill('SIGTERM')
   }
+
+  if (stderr.trim()) {
+    throw new Error(`Wake word process exited unexpectedly:\n${stderr.trim()}`)
+  }
+  throw new Error('Wake word process exited unexpectedly')
 }
 
 async function* lineReader(

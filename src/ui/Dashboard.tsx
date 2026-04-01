@@ -13,16 +13,16 @@ type Props = {
 }
 
 export function Dashboard({ model, ollamaOk }: Props) {
-  const { exit } = useApp()
+  useApp() // keep for Ctrl+C / q handling
   const state = useJarvisState()
 
   useEffect(() => {
-    // Start the voice daemon loop in the background
-    daemonLoop(state.handlers).catch(() => {
-      exit()
+    // Start the voice daemon loop in the background.
+    // On error, stay open — the error is shown in the SYSTEM panel.
+    daemonLoop(state.handlers).catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err)
+      state.handlers.onError?.(new Error(msg))
     })
-
-    // Graceful shutdown on Ctrl+C is handled by ink's useApp exit
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -70,12 +70,19 @@ export function Dashboard({ model, ollamaOk }: Props) {
               </Box>
               <Box>
                 <Text dimColor>Wake word </Text>
-                <Text color="cyan">hey jarvis</Text>
+                <Text color={state.wakeWordOk ? 'cyan' : 'yellow'}>
+                  {state.wakeWordOk ? 'hey jarvis' : '○ not available'}
+                </Text>
               </Box>
+              {state.errorMessage ? (
+                <Box marginTop={1}>
+                  <Text color="red" wrap="wrap">
+                    {state.errorMessage.split('\n')[0]}
+                  </Text>
+                </Box>
+              ) : null}
               <Box marginTop={1}>
                 <Text dimColor>Press </Text>
-                <Text>q</Text>
-                <Text dimColor> or </Text>
                 <Text>Ctrl+C</Text>
                 <Text dimColor> to quit</Text>
               </Box>
@@ -92,7 +99,7 @@ export function Dashboard({ model, ollamaOk }: Props) {
         ollamaOk={ollamaOk}
         whisperOk={true}
         kokoroOk={true}
-        wakeWordOk={true}
+        wakeWordOk={state.wakeWordOk}
       />
     </Box>
   )

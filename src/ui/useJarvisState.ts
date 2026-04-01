@@ -8,6 +8,8 @@ export type JarvisState = {
   streamingText: string
   toolCalls: ToolCallEvent[]
   startTime: Date
+  wakeWordOk: boolean
+  errorMessage: string | null
 }
 
 export type JarvisActions = {
@@ -20,6 +22,8 @@ export function useJarvisState(): JarvisState & JarvisActions {
   const [messages, setMessages] = useState<Message[]>([])
   const [streamingText, setStreamingText] = useState('')
   const [toolCalls, setToolCalls] = useState<ToolCallEvent[]>([])
+  const [wakeWordOk, setWakeWordOk] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   // Accumulate streaming text so we can commit it as a message on idle
   const streamBuffer = useRef('')
@@ -35,10 +39,12 @@ export function useJarvisState(): JarvisState & JarvisActions {
 
   const handlers: DaemonEventHandler = {
     onWakeWord: () => {
+      setWakeWordOk(true)
       setMode('listening')
     },
 
     onListening: () => {
+      setWakeWordOk(true)
       setMode('listening')
     },
 
@@ -76,9 +82,10 @@ export function useJarvisState(): JarvisState & JarvisActions {
       setMode('idle')
     },
 
-    onError: () => {
+    onError: (err) => {
       commitStreamBuffer()
       setMode('idle')
+      setErrorMessage(err.message)
     },
   }
 
@@ -88,6 +95,8 @@ export function useJarvisState(): JarvisState & JarvisActions {
     streamingText,
     toolCalls,
     startTime,
+    wakeWordOk,
+    errorMessage,
     handlers,
   }
 }
